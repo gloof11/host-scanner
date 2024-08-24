@@ -7,22 +7,15 @@ import argparse
 from colorama import init, Fore
 init(autoreset=True)
 
-# Take an IP address or subnet as an input
-# Make a list of each IP address
-# Ping each IP address
-# Display if each IP address is alive or down
-
 def pingHosts(ip):
     try:
         check_call(['ping', '-c', '1', f"{ip}"], stdout=DEVNULL, stderr=STDOUT)
         if args.live == True:
             print(Fore.GREEN + f"{ip} is alive!")
-        # return (f"{ip} is alive!")
         return ip
     except CalledProcessError:
         if args.live == True:
             print(Fore.RED + f"{ip} is not reachable!")
-        # return (f"{ip} is not reachable!")
         pass
 
 parser = argparse.ArgumentParser(description="Scan a subnet or IP address")
