@@ -1,18 +1,18 @@
 package main
 
 import (
+	"flag"
 	"fmt"
+	"os"
 	"os/exec"
-  "regexp"
+	"regexp"
+	"sync"
+
 	"github.com/seancfoley/ipaddress-go/ipaddr"
-  "flag"
-  "runtime"
-  "os"
 )
 
 var (
   boolLive bool
-  intWorkers int
 )
 
 func pingHosts(ip string) (host string, alive bool){
@@ -30,11 +30,11 @@ func pingHosts(ip string) (host string, alive bool){
       }
       return ip, true
     }
+
 }
 
 func main() {
   flag.BoolVar(&boolLive, "live", false, "Show a live output of pings")
-  flag.IntVar(&intWorkers, "workers", runtime.NumCPU(), "Provide the max number of workers")
   flag.Parse()
 
   cidrRegex, _ := regexp.Compile(`^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])/(3[0-2]|[12]?[0-9])$`)
@@ -43,23 +43,38 @@ func main() {
   fmt.Println("Please enter an IP address in the form of a CIDR address (e.g. 192.168.1.0/24 or 192.168.1.1/32)")
   fmt.Scan(&strInputAddress)
 
+  if !cidrRegex.MatchString(strInputAddress) {
+    fmt.Println("Invalid IP address format. Please enter an IP address in the form of a CIDR address (e.g. 192.168.1.0/24 or 192.168.1.1/32)")
+    os.Exit(2)
+  }
+
   subnet := ipaddr.NewIPAddressString(strInputAddress).GetAddress().WithoutPrefixLen()
   iterator := subnet.Iterator()
-
   var activeHosts[] string
 
-  if cidrRegex.MatchString(strInputAddress) {
-    fmt.Println("Currently scanning all networks in "+strInputAddress+" subnet. Please wait.")
-    for ip := iterator.Next(); ip != nil; ip = iterator.Next() {
-      currentIPAddress := fmt.Sprintf("%s", ip)
+  fmt.Println("Currently scanning all networks in", strInputAddress, "subnet. Please wait.")
+
+  var wg sync.WaitGroup
+
+  for ip := iterator.Next(); ip != nil; ip = iterator.Next() {
+    wg.Add(1)
+    currentIPAddress := fmt.Sprintf("%s", ip)
+    go func() {
       hostIP, hostCheck := pingHosts(currentIPAddress)
       if hostCheck == true {
         activeHosts = append(activeHosts, hostIP)
       }
-    }
-    fmt.Println(activeHosts)
-  } else {
-    fmt.Println("Invalid IP address format. Please enter an IP address in the form of a CIDR address (e.g. 192.168.1.0/24 or 192.168.1.1/32)")
-    os.Exit(2)
+      wg.Done()
+    }()
   }
+
+  wg.Wait()
+
+  if !boolLive {
+    for _, host := range activeHosts {
+      fmt.Println(host, "is up!")
+    }
+  }
+
+  fmt.Println("Done!")
 }
