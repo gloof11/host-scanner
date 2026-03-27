@@ -1,4 +1,4 @@
-module port-scanner
+module host-scanner 
 
 go 1.22.2
 
